@@ -38,6 +38,9 @@ delap `~/data/app/mcp`: `.env` (token-sync 용 DB·Redis) → `docker compose pu
 | `GATEWAY_URL` | `http://gateway-cloud-gateway-1:10001` | d94-mcp |
 | `D94_TIMEOUT_SECONDS` | `25` | d94-mcp → d94-query 호출 상한 |
 | `D94_WORKFLOW_SYNC_SECONDS` | `25` | workflow_run 이 동기로 기다리는 시간 |
+| `D94_LLM_URL` | `$GATEWAY_URL/llm` | docs_elaborate_plan 의 Ollama 호환 엔드포인트 |
+| `D94_LLM_TOKEN` | (없음) | gateway `/llm` 의 `X-LLM-Token` (delap gateway `.env` 의 `LLM_GATEWAY_TOKEN`) |
+| `D94_LLM_MODEL` / `D94_LLM_THINK` | `qwen3:4b` / `1` | 추론 없는 모델로 바꾸면 THINK=0 |
 | `DB_*`, `REDIS_*` | `.env.example` | token-sync |
 
 ## 클라이언트 설정 (로컬 PC)
@@ -76,4 +79,5 @@ python3 setup/setup_mcp.py            # 토큰 입력(화면에 안 보임) → 
 - 삭제 도구와 관리 기능(워크플로우·필드·자동화 규칙 편집, 멤버 권한 변경)은 두지 않는다 — d94-web 에서.
 
 - `uvicorn --workers 1` 고정: workflow job 은 프로세스 메모리에 있고 재시작하면 사라진다.
-- 워크플로우는 LLM 없이 도구를 엮는다(호출하는 AI 가 추론 담당). 서버 쪽 LLM 단계가 필요하면 `build_workflows` 에 Runnable 추가.
+- `docs_tasks_to_cira` 는 LLM 없이 도구를 엮는다. `docs_elaborate_plan` 만 서버 쪽 LLM(Jetson qwen3:4b, 약 18 tok/s)을 써서 수 분 걸린다 → 항상 job_id 로 끝나고 workflow_status 폴링.
+- `docs_elaborate_plan`: 출력에 `- [ ]` 가 없으면 덮어쓰지 않고 실패. 409 는 본문이 그대로일 때만 최신 version 으로 재시도, 아니면 실패(mode=derive 권장).

@@ -29,7 +29,9 @@ mcp = MCPServer("d94", instructions=(
     "Task Docs) 조회·생성·수정. "
     "워크플로·보드·필드는 작업 공간마다 다르다(space_id 없으면 기본 공간, cira_list_spaces). "
     "id 를 모르면 목록·검색 도구로 먼저 찾는다. 상태 변경은 cira_get_available_transitions → cira_change_issue_status. "
-    "DOCS 노트 수정은 docs_get_note 의 version 이 필요하다. 삭제 도구는 없다."), middleware=[_auth_middleware])
+    "DOCS 노트 수정은 docs_get_note 의 version 이 필요하다. 삭제 도구는 없다. "
+    "DOCS 초안을 상세 기획으로 만들어 달라는 요청은 대상 노트를 찾은 뒤(후보가 여럿이면 실행 전에 사용자 확인) "
+    "workflow_run docs_elaborate_plan 을 부르고, running 이면 workflow_status 를 done/failed 까지 폴링해 결과를 보고한다."), middleware=[_auth_middleware])
 for _fn in TOOLS:
     mcp.tool()(_fn)
 

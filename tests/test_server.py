@@ -122,3 +122,51 @@ def test_update_and_paging_shapes(client):
     assert not err and out == {"items": [{"id": "I1"}], "total": 1, "page": 0, "size": 20}
     q = calls[-1].url.params
     assert q.get_list("status") == ["TODO", "DOING"] and q["size"] == "100" and "keyword" not in q
+
+
+PLAN = "```markdown\n## 개요 및 배경\n초안 확장\n\n## 실행 태스크\n- [ ] API 설계하기\n- [ ] 화면 만들기\n```"
+
+
+def test_elaborate_plan_overwrites_via_job_and_retries_409(client, monkeypatch):
+    puts = []
+
+    async def fake_llm(system, user):
+        assert "초안 본문" in user and "모바일 우선" in user
+        await asyncio.sleep(0.2)  # SYNC_WAIT 보다 길게 → job_id + workflow_status
+        return PLAN
+
+    async def notes(req: httpx.Request) -> httpx.Response:
+        calls.append(req)
+        if req.url.path != "/tsh/api/v1/docs/notes/N9":
+            return httpx.Response(404, json={"message": "no route"})
+        if req.method == "GET":  # 두 번째 조회 = 409 뒤 재조회: version 만 올랐고 본문 그대로
+            v = 3 if any(c.method == "PUT" for c in calls) else 2
+            data = {"id": "N9", "title": "결제", "content": "초안 본문", "version": v}
+            return httpx.Response(200, json={"data": data})
+        body = json.loads(req.content)
+        puts.append(body)
+        if body["version"] == 2:
+            return httpx.Response(409, json={"message": "version"})
+        return httpx.Response(200, json={"data": {"id": "N9", "title": "결제", "version": 4}})
+
+    monkeypatch.setattr(workflows, "llm_chat", fake_llm)
+    monkeypatch.setattr(d94_client, "_http", httpx.AsyncClient(base_url="http://gw/tsh/api/v1",
+                                                               transport=httpx.MockTransport(notes)))
+    err, out = tool(client, "workflow_run", {"name": "docs_elaborate_plan",
+                                             "input": {"note_id": "N9", "instruction": "모바일 우선"}})
+    assert not err and out["status"] == "running", out
+    for _ in range(50):
+        err, st = tool(client, "workflow_status", {"job_id": out["job_id"]})
+        if st["status"] != "running":
+            break
+        client.portal.call(asyncio.sleep, 0.05)
+    assert st["status"] == "done", st
+    r = st["result"]
+    assert (r["note_id"], r["updated_version"], r["task_count"]) == ("N9", 4, 2)
+    assert [p["version"] for p in puts] == [2, 3] and puts[-1]["content"].startswith("## 개요")  # 펜스 제거
+
+
+def test_clean_plan_refuses_output_without_tasks():
+    with pytest.raises(Exception, match="- \\[ \\]"):
+        workflows.clean_plan("<think>x</think>## 개요\n그냥 글")
+    assert workflows.clean_plan("<think>x</think>\n- [ ] 하기") == "- [ ] 하기"

@@ -6,6 +6,8 @@ services:
     restart: unless-stopped
     environment:
       GATEWAY_URL: ${GATEWAY_URL:-http://gateway-cloud-gateway-1:10001}
+      # docs_elaborate_plan LLM (gateway /llm → Jetson Ollama). 토큰 = gateway .env 의 LLM_GATEWAY_TOKEN
+      D94_LLM_TOKEN: ${D94_LLM_TOKEN:-}
     networks: [cloud]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8095/health', timeout=3)"]
