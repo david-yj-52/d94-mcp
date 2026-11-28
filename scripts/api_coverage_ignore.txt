@@ -1,0 +1,130 @@
+# scripts/api_coverage.py 가 "빠짐" 으로 보지 않을 d94-query 엔드포인트. 형식: METHOD /경로  (# 뒤는 주석)
+# 경로 변수는 {} 로 써도 되고 {projectId} 처럼 써도 된다. 새 API 를 여기 넣을 때는 이유가 맞는 묶음에.
+
+# ── 삭제: 두지 않는다 (AI 실수로 되돌릴 수 없는 손실 방지 — d94-web 에서) ──
+DELETE /attachments/{}
+DELETE /automation-rules/{}
+DELETE /boards/{}
+DELETE /boards/{}/columns/{}
+DELETE /cira/custom-fields/{}
+DELETE /cira/project-types/{}
+DELETE /cira/project-types/{}/custom-fields/{}
+DELETE /comments/{}
+DELETE /docs/folders/{}
+DELETE /docs/notes/{}
+DELETE /git-repositories/{}
+DELETE /issues/{}
+DELETE /milestones/{}
+DELETE /milestones/{}/issues/{}
+DELETE /projects/{}
+DELETE /projects/{}/column-pref
+DELETE /projects/{}/custom-fields/{}
+DELETE /projects/{}/members/{}
+DELETE /projects/{}/workflow/statuses/{}
+DELETE /saved-filters/{}
+DELETE /spaces/{}
+DELETE /spaces/{}/column-pref
+DELETE /spaces/{}/statuses/{}
+DELETE /sprints/{}
+DELETE /sprints/{}/issues/{}
+DELETE /versions/{}
+DELETE /versions/{}/issues/{}
+DELETE /wiki/{}
+
+# ── 관리 기능: 워크플로·필드·보드 구조·자동화·멤버 권한·Git·산출물 규칙 편집은 d94-web 에서 ──
+PUT /automation-rules/{}
+PUT /boards/{}
+POST /boards/{}/columns
+PUT /boards/{}/columns/{}
+POST /cira/custom-fields
+PUT /cira/custom-fields/{}
+PUT /cira/doc-rules/{}
+POST /cira/project-types
+PUT /cira/project-types/{}
+POST /cira/project-types/{}/custom-fields
+POST /cira/project-types/{}/custom-fields/import
+PUT /cira/project-types/{}/custom-fields/{}
+PUT /cira/project-types/{}/fields
+POST /projects/{}/automation-rules
+POST /projects/{}/boards
+PUT /projects/{}/column-pref
+POST /projects/{}/custom-fields
+POST /projects/{}/custom-fields/import
+PUT /projects/{}/custom-fields/{}
+POST /projects/{}/doc-rules/import
+PUT /projects/{}/doc-rules/{}
+PUT /projects/{}/fields
+POST /projects/{}/git-repositories
+POST /projects/{}/members
+PUT /projects/{}/members/{}/role
+POST /projects/{}/workflow/statuses
+PUT /projects/{}/workflow/transitions
+POST /saved-filters
+POST /spaces/{}/boards
+PUT /spaces/{}/column-pref
+POST /spaces/{}/custom-fields
+POST /spaces/{}/custom-fields/import
+PUT /spaces/{}/doc-rules/{}
+PUT /spaces/{}/fields
+POST /spaces/{}/statuses
+PUT /spaces/{}/transitions
+
+# ── 화면 전용: 업로드·다운로드·이미지·알림 스트림·자동완성·웹훅 (도구로 쓸 일이 없음) ──
+GET /projects/{}/column-pref
+GET /saved-filters
+GET /spaces/{}/column-pref
+GET /attachments/{}/download
+GET /autocomplete
+GET /cira/custom-fields/{}/usage
+GET /cira/field-catalog
+POST /comments/{}/reactions
+POST /docs/images
+GET /docs/images/{}
+GET /issues/{}/attachments
+POST /issues/{}/attachments
+POST /issues/{}/attachments/uploads
+POST /issues/{}/attachments/uploads/{}/complete
+PUT /issues/{}/attachments/uploads/{}/parts/{}
+GET /notifications
+GET /notifications/preferences
+PUT /notifications/preferences
+PUT /notifications/read-all
+GET /notifications/subscribe
+GET /notifications/unread-count
+PUT /notifications/{}/read
+GET /search/cql/autocomplete
+POST /search/cql/validate
+GET /users/me/dashboard
+POST /webhooks/github
+POST /webhooks/github/{}
+
+# ── 중복: 같은 데이터를 다른 도구가 이미 준다 (cira_list_boards·cira_list_statuses 의 space_id) ──
+GET /spaces/{}/boards
+GET /spaces/{}/statuses
+
+# ── 후보: 쓸모는 있지만 아직 도구가 없음. 넣으면 이 줄을 지운다 (docs/api-sync.md §4) ──
+GET /automation-rules/{}/executions
+GET /cira/doc-rules
+GET /docs/graph
+GET /issues/{}/git-activity
+GET /milestones/{}/progress
+GET /projects/{}/automation-rules
+GET /projects/{}/cfd
+GET /projects/{}/doc-rules
+GET /projects/{}/field-library
+GET /projects/{}/fields
+GET /projects/{}/git-repositories
+GET /projects/{}/stats
+GET /projects/{}/velocity
+GET /projects/{}/workflow/transitions
+POST /search/cql
+GET /spaces/{}/doc-rules
+GET /spaces/{}/fields
+GET /spaces/{}/transitions
+GET /sprints/{}/burndown
+GET /versions/{}
+POST /versions/{}/archive
+POST /versions/{}/release
+GET /versions/{}/release-notes
+PUT /wiki/{}/move
+GET /wiki/{}/versions

@@ -1,4 +1,7 @@
-"""CIRA 도구 (/api/v1/{projects,issues,comments,sprints,boards,milestones,versions,wiki,search,users/search}).
+"""CIRA 도구 (/api/v1/{projects,spaces,issues,comments,sprints,boards,milestones,versions,wiki,search,users/search}).
+
+작업 공간(Space, V650): 프로젝트 아래 팀·트랙 단위. 워크플로·보드·필드는 공간 소유, space_id 를 안 주면 기본 공간.
+Feature 2단계: COMMON(프로젝트 공통, 공간 없음) → UNIT(공간 소속) → Task.
 
 토큰 소유자의 CIRA 권한 그대로 동작한다 (변경은 프로젝트 권한 검사).
 ponytail: 삭제·워크플로우/필드/자동화 규칙 편집 같은 관리 기능은 두지 않는다 — 필요하면 d94-web 에서.
@@ -21,17 +24,20 @@ async def cira_get_project(project_id: str) -> dict:
 
 
 async def cira_create_project(key: str, name: str, description: str | None = None,
-                              project_type_id: str | None = None) -> dict:
-    """CIRA 프로젝트 생성. key 는 이슈 번호 접두어 (예: DOCS → DOCS-1). 만든 사람이 ADMIN."""
+                              preset_type_id: str | None = None, default_space_name: str | None = None,
+                              spaces: list[dict] | None = None) -> dict:
+    """CIRA 프로젝트 생성. key 는 이슈 번호 접두어 (예: DOCS → DOCS-1). 만든 사람이 ADMIN.
+    작업 공간: spaces=[{"name","key"?,"description"?,"presetTypeId"?,"adminUserId"?}] (첫 번째 = 기본 공간).
+    spaces 가 없으면 기본 공간 1개(이름 default_space_name, 없으면 General, 프리셋 preset_type_id).
+    presetTypeId 없음 = 빈 공간(To Do → In Progress → Done)."""
     return await call("POST", "/projects", json={"key": key, "name": name, "description": description,
-                                                 "projectTypeId": project_type_id})
+                                                 "presetTypeId": preset_type_id,
+                                                 "defaultSpaceName": default_space_name, "spaces": spaces})
 
 
-async def cira_update_project(project_id: str, name: str | None = None, description: str | None = None,
-                              project_type_id: str | None = None) -> dict:
-    """CIRA 프로젝트 수정 (프로젝트 ADMIN)."""
-    return await call("PUT", f"/projects/{project_id}", json={"name": name, "description": description,
-                                                              "projectTypeId": project_type_id})
+async def cira_update_project(project_id: str, name: str | None = None, description: str | None = None) -> dict:
+    """CIRA 프로젝트 수정 (프로젝트 ADMIN). 공간별 설정은 cira_update_space."""
+    return await call("PUT", f"/projects/{project_id}", json={"name": name, "description": description})
 
 
 async def cira_list_project_members(project_id: str) -> list[dict]:
@@ -39,9 +45,9 @@ async def cira_list_project_members(project_id: str) -> list[dict]:
     return await call("GET", f"/projects/{project_id}/members")
 
 
-async def cira_list_statuses(project_id: str) -> list[dict]:
-    """프로젝트 워크플로우 상태 목록 (status_id 확인용)."""
-    return await call("GET", f"/projects/{project_id}/workflow/statuses")
+async def cira_list_statuses(project_id: str, space_id: str | None = None) -> list[dict]:
+    """워크플로우 상태 목록 (status_id 확인용). 워크플로는 작업 공간마다 다르다 — space_id 없으면 기본 공간."""
+    return await call("GET", f"/projects/{project_id}/workflow/statuses", params={"spaceId": space_id})
 
 
 async def cira_list_issue_types() -> list[dict]:
@@ -54,17 +60,60 @@ async def cira_search_users(keyword: str) -> list[dict]:
     return await call("GET", "/users/search", params={"keyword": keyword})
 
 
+# ── 작업 공간(Space) · Feature ──
+
+
+async def cira_list_spaces(project_id: str) -> list[dict]:
+    """프로젝트의 작업 공간(팀·트랙) 목록. isDefault=기본 공간, canManage=내가 설정 가능."""
+    return await call("GET", f"/projects/{project_id}/spaces")
+
+
+async def cira_get_space(space_id: str) -> dict:
+    """작업 공간 하나."""
+    return await call("GET", f"/spaces/{space_id}")
+
+
+async def cira_list_space_presets() -> list[dict]:
+    """작업 공간 프리셋(기준정보 › CIRA) 목록 — cira_create_space·cira_create_project 의 preset_type_id."""
+    return await call("GET", "/cira/project-types")
+
+
+async def cira_create_space(project_id: str, name: str, key: str | None = None, description: str | None = None,
+                            preset_type_id: str | None = None, admin_user_id: str | None = None) -> dict:
+    """작업 공간 추가 (프로젝트 ADMIN). preset_type_id 의 워크플로·필드·보드를 1회 복사, 없으면 빈 공간.
+    admin_user_id 없으면 만든 사람이 공간 관리자."""
+    return await call("POST", f"/projects/{project_id}/spaces", json={
+        "name": name, "key": key, "description": description, "presetTypeId": preset_type_id,
+        "adminUserId": admin_user_id})
+
+
+async def cira_update_space(space_id: str, name: str | None = None, key: str | None = None,
+                            description: str | None = None, admin_user_id: str | None = None,
+                            sort_ord: int | None = None) -> dict:
+    """작업 공간 수정 (프로젝트 ADMIN 또는 공간 관리자)."""
+    return await call("PUT", f"/spaces/{space_id}", json={
+        "name": name, "key": key, "description": description, "adminUserId": admin_user_id, "sortOrd": sort_ord})
+
+
+async def cira_list_features(project_id: str, space_id: str | None = None) -> list[dict]:
+    """2단계 Feature 트리 [{feature, taskCount, children}] — COMMON(공통)이 먼저, 그 아래 UNIT.
+    space_id 를 주면 UNIT 은 그 공간 것만 (COMMON 은 항상 포함). feature_id 확인용."""
+    return await call("GET", f"/projects/{project_id}/features", params={"spaceId": space_id})
+
+
 # ── 이슈 ──
 
 
 async def cira_list_issues(project_id: str, status: list[str] | None = None, priority: str | None = None,
                            assignee_id: str | None = None, issue_type: str | None = None,
                            sprint_id: str | None = None, keyword: str | None = None,
+                           space_id: str | None = None, feature_id: str | None = None,
                            page_no: int = 0, limit: int = 20) -> dict:
-    """프로젝트 이슈 목록 (필터). 결과 {items,total,page,size}. limit 최대 100."""
+    """프로젝트 이슈 목록 (필터). space_id 없으면 모든 작업 공간. 결과 {items,total,page,size}. limit 최대 100."""
     return page(await call("GET", f"/projects/{project_id}/issues", params={
         "status": status, "priority": priority, "assigneeId": assignee_id, "issueType": issue_type,
-        "sprintId": sprint_id, "keyword": keyword, "page": page_no, "size": cap(limit)}))
+        "sprintId": sprint_id, "keyword": keyword, "spaceId": space_id, "featureId": feature_id,
+        "page": page_no, "size": cap(limit)}))
 
 
 async def cira_search_issues(q: str | None = None, project_id: list[str] | None = None,
@@ -86,22 +135,31 @@ async def cira_create_issue(project_id: str, title: str, content: str | None = N
                             issue_type_id: str | None = None, status_id: str | None = None,
                             priority: str | None = None, story_points: float | None = None,
                             assignee_id: str | None = None, sprint_id: str | None = None,
-                            due_dt: str | None = None, parent_issue_ids: list[str] | None = None) -> dict:
-    """CIRA 이슈 생성. parent_issue_ids 를 주면 하위 작업."""
+                            due_dt: str | None = None, parent_issue_ids: list[str] | None = None,
+                            space_id: str | None = None, feature_scope: str | None = None,
+                            feature_id: str | None = None, custom_fields: dict | None = None) -> dict:
+    """CIRA 이슈 생성. parent_issue_ids 를 주면 하위 작업.
+    space_id 없으면 기본 작업 공간 (상태·필수 필드는 그 공간 기준). 유형이 Feature 면 feature_scope=COMMON|UNIT
+    (COMMON 은 공간 없음). feature_id = 상위 Feature (Task → 공통·같은 공간 UNIT, UNIT Feature → 공통만).
+    custom_fields = {"cf:<id>": 값} (필수 사용자 정의 필드는 생성 때 필요).
+    설명(content)은 Team Docs 메인 노트가 된다."""
     return await call("POST", f"/projects/{project_id}/issues", json={
         "title": title, "content": content, "issueTypeId": issue_type_id, "statusId": status_id,
         "priority": priority, "storyPnt": story_points, "assigneeId": assignee_id, "sprintId": sprint_id,
-        "dueDt": due_dt, "parentIssueIds": parent_issue_ids})
+        "dueDt": due_dt, "parentIssueIds": parent_issue_ids, "spaceId": space_id, "featureScope": feature_scope,
+        "featureId": feature_id, "customFields": custom_fields})
 
 
 async def cira_update_issue(issue_id: str, title: str | None = None, content: str | None = None,
                             priority: str | None = None, story_points: float | None = None,
                             assignee_id: str | None = None, sprint_id: str | None = None,
-                            due_dt: str | None = None) -> dict:
-    """CIRA 이슈 수정. 상태 변경은 cira_change_issue_status."""
+                            due_dt: str | None = None, feature_id: str | None = None,
+                            custom_fields: dict | None = None) -> dict:
+    """CIRA 이슈 수정. 상태 변경은 cira_change_issue_status. custom_fields 의 값 null = 그 값 삭제."""
     return await call("PUT", f"/issues/{issue_id}", json={
         "title": title, "content": content, "priority": priority, "storyPnt": story_points,
-        "assigneeId": assignee_id, "sprintId": sprint_id, "dueDt": due_dt})
+        "assigneeId": assignee_id, "sprintId": sprint_id, "dueDt": due_dt, "featureId": feature_id,
+        "customFields": custom_fields})
 
 
 async def cira_get_available_transitions(issue_id: str) -> list[dict]:
@@ -189,9 +247,9 @@ async def cira_add_issue_to_sprint(sprint_id: str, issue_id: str) -> dict:
 # ── 보드 ──
 
 
-async def cira_list_boards(project_id: str) -> list[dict]:
-    """프로젝트 보드 목록."""
-    return await call("GET", f"/projects/{project_id}/boards")
+async def cira_list_boards(project_id: str, space_id: str | None = None) -> list[dict]:
+    """보드 목록. 보드는 작업 공간 소유 — space_id 없으면 기본 공간."""
+    return await call("GET", f"/projects/{project_id}/boards", params={"spaceId": space_id})
 
 
 async def cira_get_board(board_id: str) -> dict:
@@ -295,9 +353,40 @@ async def cira_update_wiki_page(page_id: str, title: str | None = None, content:
     return await call("PUT", f"/wiki/{page_id}", json={"title": title, "content": content, "sortOrder": sort_order})
 
 
+# ── Task ↔ Docs (V620) ──
+
+
+async def cira_get_issue_docs(project_id: str, issue_id: str) -> dict:
+    """Task 에 연결된 Docs: 메인 노트·파생 문서·계보·산출물 슬롯."""
+    return await call("GET", f"/projects/{project_id}/issues/{issue_id}/docs")
+
+
+async def cira_ensure_issue_main_doc(project_id: str, issue_id: str) -> dict:
+    """Task 메인 노트가 없으면 만들어 연결 (있으면 그대로)."""
+    return await call("POST", f"/projects/{project_id}/issues/{issue_id}/docs")
+
+
+async def cira_derive_issue_doc(project_id: str, issue_id: str, title: str, rule_id: str | None = None,
+                                folder_name: str | None = None, kind: str | None = None,
+                                stream: str | None = None) -> dict:
+    """Task 메인 노트에서 파생 문서 생성.
+    rule_id = 산출물 슬롯(cira_get_issue_docs), 없으면 folder_name 의 자유 문서."""
+    return await call("POST", f"/projects/{project_id}/issues/{issue_id}/docs/derive", json={
+        "title": title, "ruleId": rule_id, "folderName": folder_name, "kind": kind, "stream": stream})
+
+
+async def cira_promote_note_to_issue(project_id: str, note_id: str, issue_type_id: str | None = None,
+                                     title: str | None = None, space_id: str | None = None,
+                                     feature_id: str | None = None) -> dict:
+    """Docs 노트를 CIRA Task 로 승격 (노트가 그 Task 의 메인 노트가 된다). space_id 없으면 기본 공간."""
+    return await call("POST", f"/projects/{project_id}/docs/notes/{note_id}/promote-to-cira", json={
+        "issueTypeId": issue_type_id, "title": title, "spaceId": space_id, "featureId": feature_id})
+
+
 TOOLS = [
     cira_list_projects, cira_get_project, cira_create_project, cira_update_project,
     cira_list_project_members, cira_list_statuses, cira_list_issue_types, cira_search_users,
+    cira_list_spaces, cira_get_space, cira_list_space_presets, cira_create_space, cira_update_space, cira_list_features,
     cira_list_issues, cira_search_issues, cira_get_issue, cira_create_issue, cira_update_issue,
     cira_get_available_transitions, cira_change_issue_status,
     cira_list_comments, cira_add_comment, cira_update_comment,
@@ -308,4 +397,5 @@ TOOLS = [
     cira_add_issue_to_milestone,
     cira_list_versions, cira_create_version, cira_update_version, cira_add_issue_to_version,
     cira_list_wiki_pages, cira_get_wiki_page, cira_create_wiki_page, cira_update_wiki_page,
+    cira_get_issue_docs, cira_ensure_issue_main_doc, cira_derive_issue_doc, cira_promote_note_to_issue,
 ]

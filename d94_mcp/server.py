@@ -25,7 +25,9 @@ async def _auth_middleware(ctx, call_next):
 
 
 mcp = MCPServer("d94", instructions=(
-    "d94 DOCS(개인 노트·폴더·Task)와 CIRA(프로젝트·이슈·댓글·스프린트·보드·마일스톤·버전·위키) 조회·생성·수정. "
+    "d94 DOCS(개인 노트·폴더·Task)와 CIRA(프로젝트·작업 공간·Feature·이슈·댓글·스프린트·보드·마일스톤·버전·위키·"
+    "Task Docs) 조회·생성·수정. "
+    "워크플로·보드·필드는 작업 공간마다 다르다(space_id 없으면 기본 공간, cira_list_spaces). "
     "id 를 모르면 목록·검색 도구로 먼저 찾는다. 상태 변경은 cira_get_available_transitions → cira_change_issue_status. "
     "DOCS 노트 수정은 docs_get_note 의 version 이 필요하다. 삭제 도구는 없다."), middleware=[_auth_middleware])
 for _fn in TOOLS:

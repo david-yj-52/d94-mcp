@@ -13,11 +13,14 @@ token-sync: SN_API_TOKEN ⋈ GS_USER 활성 해시 → AP-02 Redis d94:api-token
 |---|---|
 | `d94_mcp/server.py` | MCP 앱 조립, 요청별 Authorization 미들웨어, `/health` |
 | `d94_mcp/client.py` | gateway → d94-query 호출 (토큰 그대로 전달, 401/403/404/409 메시지, 목록 상한 100) |
-| `d94_mcp/docs.py` | DOCS 도구 19개 — 폴더·노트(조회·생성·수정·이동·이력·백링크·파생·계보)·Task |
-| `d94_mcp/cira.py` | CIRA 도구 43개 — 프로젝트·이슈(상태 전이)·댓글·스프린트·보드·마일스톤·버전·위키·사용자 검색 |
+| `d94_mcp/docs.py` | DOCS 도구 20개 — vault(Private·CIRA 프로젝트 Team)·폴더·노트(조회·생성·수정·이동·이력·백링크·파생·계보)·Task |
+| `d94_mcp/cira.py` | CIRA 도구 53개 — 프로젝트·작업 공간(Space·프리셋)·Feature 트리·이슈(상태 전이·공간·Feature·사용자 정의 필드)·댓글·스프린트·보드·마일스톤·버전·위키·Task Docs·사용자 검색 |
 | `d94_mcp/workflows.py` | 같은 도구를 LangChain `StructuredTool` 로 재사용, `workflow_run`/`workflow_status` (25초 넘으면 job_id) |
 | `d94_mcp/token_sync.py` | allowlist 동기화 (`--loop 3600`) |
 | `setup/setup_mcp.py` | 로컬 AI 도구에 MCP 서버 등록 (표준 라이브러리만) |
+| `scripts/api_coverage.py` | d94-query CIRA·DOCS 엔드포인트 중 MCP 가 안 부르는 것 찾기 (`api_coverage_ignore.txt` = 일부러 뺀 것) |
+
+**d94-query API 가 바뀌면 MCP 도구도 같이 바꾼다 → [docs/api-sync.md](docs/api-sync.md)** (빠진 것 찾기·도구 규칙·배포·반영 기록)
 
 ## 실행
 
