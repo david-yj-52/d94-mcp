@@ -95,10 +95,30 @@ async def cira_update_space(space_id: str, name: str | None = None, key: str | N
         "name": name, "key": key, "description": description, "adminUserId": admin_user_id, "sortOrd": sort_ord})
 
 
+async def cira_sync_space_preset(space_id: str) -> dict:
+    """원본 프리셋에 반영 이후 새로 생긴 상태·필드만 공간에 붙인다 (공간 관리자). 공간이 지우거나 바꾼 항목은 그대로.
+    공간의 hasPresetUpdate=true 일 때 쓴다. → {space, addedStatuses, addedFields}"""
+    return await call("POST", f"/spaces/{space_id}/sync-preset")
+
+
 async def cira_list_features(project_id: str, space_id: str | None = None) -> list[dict]:
-    """2단계 Feature 트리 [{feature, taskCount, children}] — COMMON(공통)이 먼저, 그 아래 UNIT.
-    space_id 를 주면 UNIT 은 그 공간 것만 (COMMON 은 항상 포함). feature_id 확인용."""
+    """2단계 Feature 트리 [{feature, taskCount, children, spaceIds}] — COMMON(공통)이 먼저, 그 아래 UNIT.
+    spaceIds = 공통 Feature 에 참여하는 팀(작업 공간). space_id 를 주면 그 팀이 참여한 COMMON + 그 팀 UNIT 만.
+    feature_id 확인용."""
     return await call("GET", f"/projects/{project_id}/features", params={"spaceId": space_id})
+
+
+async def cira_map_feature_spaces(project_id: str, feature_id: str, space_ids: list[str]) -> list[str]:
+    """공통 Feature 에 참여하는 팀(작업 공간) 목록을 space_ids 로 교체. 넣거나 빼는 팀마다 그 공간 관리자 또는
+    프로젝트 ADMIN 이어야 한다. 팀의 Task 를 공통 Feature 에 연결하면 그 팀은 자동 참여. → 남은 spaceId 목록"""
+    return await call("PUT", f"/projects/{project_id}/features/{feature_id}/spaces", json={"spaceIds": space_ids})
+
+
+async def cira_get_project_overview(project_id: str) -> dict:
+    """프로젝트 종합 현황 — Feature × 팀 매트릭스. {spaces, features(최상위, spaceIds 포함), cells}.
+    cells = [{featureId(null=Feature 미지정), spaceId, todoCount, inProgressCount, doneCount, totalCount}],
+    단위 Feature 아래 Task 는 상위 공통 Feature 로 합산."""
+    return await call("GET", f"/projects/{project_id}/overview")
 
 
 # ── 이슈 ──
@@ -137,17 +157,19 @@ async def cira_create_issue(project_id: str, title: str, content: str | None = N
                             assignee_id: str | None = None, sprint_id: str | None = None,
                             due_dt: str | None = None, parent_issue_ids: list[str] | None = None,
                             space_id: str | None = None, feature_scope: str | None = None,
-                            feature_id: str | None = None, custom_fields: dict | None = None) -> dict:
+                            feature_id: str | None = None, custom_fields: dict | None = None,
+                            space_ids: list[str] | None = None) -> dict:
     """CIRA 이슈 생성. parent_issue_ids 를 주면 하위 작업.
     space_id 없으면 기본 작업 공간 (상태·필수 필드는 그 공간 기준). 유형이 Feature 면 feature_scope=COMMON|UNIT
     (COMMON 은 공간 없음). feature_id = 상위 Feature (Task → 공통·같은 공간 UNIT, UNIT Feature → 공통만).
     custom_fields = {"cf:<id>": 값} (필수 사용자 정의 필드는 생성 때 필요).
+    space_ids = 공통 Feature 만, 처음부터 참여할 팀들. 공간 Task 를 공통 Feature 에 연결하면 그 팀이 자동 참여.
     설명(content)은 Team Docs 메인 노트가 된다."""
     return await call("POST", f"/projects/{project_id}/issues", json={
         "title": title, "content": content, "issueTypeId": issue_type_id, "statusId": status_id,
         "priority": priority, "storyPnt": story_points, "assigneeId": assignee_id, "sprintId": sprint_id,
         "dueDt": due_dt, "parentIssueIds": parent_issue_ids, "spaceId": space_id, "featureScope": feature_scope,
-        "featureId": feature_id, "customFields": custom_fields})
+        "featureId": feature_id, "customFields": custom_fields, "spaceIds": space_ids})
 
 
 async def cira_update_issue(issue_id: str, title: str | None = None, content: str | None = None,
@@ -387,6 +409,7 @@ TOOLS = [
     cira_list_projects, cira_get_project, cira_create_project, cira_update_project,
     cira_list_project_members, cira_list_statuses, cira_list_issue_types, cira_search_users,
     cira_list_spaces, cira_get_space, cira_list_space_presets, cira_create_space, cira_update_space, cira_list_features,
+    cira_sync_space_preset, cira_map_feature_spaces, cira_get_project_overview,
     cira_list_issues, cira_search_issues, cira_get_issue, cira_create_issue, cira_update_issue,
     cira_get_available_transitions, cira_change_issue_status,
     cira_list_comments, cira_add_comment, cira_update_comment,

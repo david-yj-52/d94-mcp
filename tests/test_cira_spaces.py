@@ -1,4 +1,4 @@
-"""CIRA 작업 공간(Space)·Feature·Task↔Docs 도구가 d94-query 에 보내는 경로·쿼리·본문 (V620~V670)."""
+"""CIRA 작업 공간(Space)·Feature·Task↔Docs 도구가 d94-query 에 보내는 경로·쿼리·본문 (V620~V680)."""
 
 from d94_mcp import cira
 
@@ -63,3 +63,13 @@ def test_new_tools_registered():
 def test_space_presets(gw):
     assert gw(cira.cira_list_space_presets())[:2] == ("GET", "/cira/project-types")
     assert cira.cira_list_space_presets in cira.TOOLS
+
+
+def test_preset_sync_feature_spaces_overview(gw):
+    assert gw(cira.cira_sync_space_preset("S1"))[:2] == ("POST", "/spaces/S1/sync-preset")
+    m, path, _, body = gw(cira.cira_map_feature_spaces("P1", "F1", ["S1", "S2"]))
+    assert (m, path, body) == ("PUT", "/projects/P1/features/F1/spaces", {"spaceIds": ["S1", "S2"]})
+    assert gw(cira.cira_get_project_overview("P1"))[:2] == ("GET", "/projects/P1/overview")
+    _, _, _, body = gw(cira.cira_create_issue("P1", "펌프", feature_scope="COMMON", space_ids=["S1"]))
+    assert body["spaceIds"] == ["S1"]
+    assert {cira.cira_sync_space_preset, cira.cira_map_feature_spaces, cira.cira_get_project_overview} <= set(cira.TOOLS)
