@@ -30,3 +30,17 @@ def test_sync_sets_active_caps_ttl_and_removes_revoked():
     assert r.data[PREFIX + "keep"] == ('{"service": "cira", "expiresAt": "2027-01-01T00:00:00"}', MAX_TTL)
     assert r.data[PREFIX + "new"][1] == 30
     assert PREFIX + "revoked" not in r.data and "other:key" in r.data
+
+
+def test_sync_keeps_key_issued_after_db_snapshot():
+    """DB 조회 뒤 d94-query 가 발급·SET 한 OAuth 토큰은 지우지 않는다 (재확인에서 활성)"""
+    r = FakeRedis([PREFIX + "fresh", PREFIX + "revoked"])
+    checked = []
+
+    def still_active(hashes):
+        checked.extend(hashes)
+        return {"fresh"}
+
+    assert sync([], r, still_active) == (0, 1)
+    assert PREFIX + "fresh" in r.data and PREFIX + "revoked" not in r.data
+    assert sorted(checked) == ["fresh", "revoked"]

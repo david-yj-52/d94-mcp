@@ -30,10 +30,16 @@ WHERE t.revoked_at IS NULL AND t.expires_at > LOCALTIMESTAMP
 log = logging.getLogger("token_sync")
 
 
-def sync(rows, r) -> tuple[int, int]:
-    """rows=(hash, service, expires_at, ttl_seconds). 반환 (설정 수, 삭제 수)"""
+def sync(rows, r, still_active=lambda hashes: set()) -> tuple[int, int]:
+    """rows=(hash, service, expires_at, ttl_seconds). 반환 (설정 수, 삭제 수)
+
+    still_active(hashes) → 지금 DB 에서 활성인 해시. rows 조회 뒤 d94-query 가 발급·SET 한 OAuth 토큰을
+    "DB 에 없는 키" 로 오인해 지우지 않도록 삭제 직전에 다시 확인한다.
+    """
     active = {PREFIX + h.strip(): (svc, exp, ttl) for h, svc, exp, ttl in rows}
-    stale = [k for k in r.scan_iter(match=PREFIX + "*", count=500) if k not in active]
+    candidates = [k for k in r.scan_iter(match=PREFIX + "*", count=500) if k not in active]
+    keep = still_active([k[len(PREFIX):] for k in candidates]) if candidates else set()
+    stale = [k for k in candidates if k[len(PREFIX):] not in keep]
     pipe = r.pipeline(transaction=False)
     for key, (svc, exp, ttl) in active.items():
         pipe.set(key, json.dumps({"service": svc, "expiresAt": exp.isoformat()}), ex=max(1, min(int(ttl), MAX_TTL)))
@@ -50,15 +56,20 @@ def run_once() -> None:
     import redis
 
     env = os.environ
-    with psycopg.connect(host=env.get("DB_HOST", "localhost"), port=env.get("DB_PORT", "5432"),
-                         dbname=env["DB_NAME"], user=env["DB_USERNAME"], password=env["DB_PASSWORD"],
-                         connect_timeout=10) as conn:
-        rows = conn.execute(SQL).fetchall()
     r = redis.Redis(host=env["REDIS_HOST"], port=int(env.get("REDIS_PORT", "6379")),
                     password=env.get("REDIS_PASSWORD") or None,
                     ssl=env.get("REDIS_SSL_ENABLED", "false").lower() == "true",
                     decode_responses=True, socket_timeout=10)
-    set_n, del_n = sync(rows, r)
+    with psycopg.connect(host=env.get("DB_HOST", "localhost"), port=env.get("DB_PORT", "5432"),
+                         dbname=env["DB_NAME"], user=env["DB_USERNAME"], password=env["DB_PASSWORD"],
+                         connect_timeout=10, autocommit=True) as conn:
+        rows = conn.execute(SQL).fetchall()
+
+        def still_active(hashes):
+            found = conn.execute(SQL + " AND t.token_hash = ANY(%s)", (hashes,)).fetchall()
+            return {h.strip() for h, *_ in found}
+
+        set_n, del_n = sync(rows, r, still_active)
     log.info("synced: %d active, %d removed", set_n, del_n)
 
 
