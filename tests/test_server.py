@@ -45,7 +45,7 @@ def client(monkeypatch):
         base_url="http://gw/tsh/api/v1", transport=httpx.MockTransport(gateway)))
     monkeypatch.setattr(workflows, "SYNC_WAIT", 0.05)
     # session manager 는 1회용 → 테스트마다 새 앱
-    app = server.mcp.streamable_http_app(stateless_http=True, json_response=True, host="0.0.0.0")
+    app = server.build_app()
     with TestClient(app) as c:
         yield c
 
@@ -82,8 +82,17 @@ def test_token_passthrough_and_errors(client):
     err, out = tool(client, "docs_create_note", {"title": "x"})
     assert err and "403" in out and "READ token" in out
 
-    err, out = tool(client, "cira_list_projects", {}, token=None)
-    assert err and "401" in out and not any(c.url.path.endswith("/projects") for c in calls)
+    # 토큰 없음 → HTTP 401 + OAuth 탐색 헤더 (gateway 까지 가지 않음)
+    r = client.post("/mcp", headers={"Accept": "application/json, text/event-stream"},
+                    json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    assert r.status_code == 401 and "resource_metadata=" in r.headers["www-authenticate"]
+    assert not any(c.url.path.endswith("/projects") for c in calls)
+
+
+def test_protected_resource_metadata(client):
+    for path in ("/.well-known/oauth-protected-resource", "/mcp/.well-known/oauth-protected-resource"):
+        m = client.get(path).json()
+        assert m["resource"].endswith("/mcp") and m["authorization_servers"] and "cira:read" in m["scopes_supported"]
 
 
 def test_workflow_switches_to_job_and_is_owner_scoped(client):

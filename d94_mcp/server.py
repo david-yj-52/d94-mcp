@@ -4,6 +4,8 @@
 권한·테넌트·폐기 검증은 d94-query 가 한다. 여기서는 토큰을 보관·검증하지 않는다.
 """
 
+import os
+
 from mcp.server.mcpserver import MCPServer
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -43,5 +45,43 @@ async def health(_: Request) -> JSONResponse:
     return JSONResponse({"status": "UP"})
 
 
+# 원격 MCP 클라이언트(Claude Web 등)의 OAuth 탐색 (RFC 9728). 인가 서버는 d94-query
+RESOURCE = os.environ.get("MCP_RESOURCE_URL", "https://api.tongsung.site/mcp")
+AUTH_SERVER = os.environ.get("OAUTH_ISSUER", "https://api.tongsung.site")
+RESOURCE_METADATA_URL = AUTH_SERVER + "/.well-known/oauth-protected-resource"
+SCOPES = ["docs:read", "docs:write", "cira:read", "cira:write", "offline_access"]
+
+
+async def protected_resource(_: Request) -> JSONResponse:
+    return JSONResponse({"resource": RESOURCE, "authorization_servers": [AUTH_SERVER],
+                         "scopes_supported": SCOPES, "bearer_methods_supported": ["header"]})
+
+
+for _path in ("/.well-known/oauth-protected-resource", "/mcp/.well-known/oauth-protected-resource"):
+    mcp.custom_route(_path, methods=["GET"])(protected_resource)
+
+
+def _require_bearer(app):
+    """/mcp 에 Bearer 가 없으면 HTTP 401 + WWW-Authenticate (클라이언트가 OAuth 를 시작하는 신호).
+    토큰 검증은 여전히 하지 않는다 — 운영에선 Server UMD allowlist, 최종은 d94-query."""
+
+    async def wrapped(scope, receive, send):
+        if scope["type"] == "http" and scope["path"].rstrip("/") == "/mcp":
+            auth = dict(scope["headers"]).get(b"authorization", b"")
+            if not auth.lower().startswith(b"bearer "):
+                await JSONResponse({"error": "invalid_token", "error_description": "Bearer token required"},
+                                   status_code=401, headers={
+                                       "WWW-Authenticate": f'Bearer resource_metadata="{RESOURCE_METADATA_URL}"'})(
+                    scope, receive, send)
+                return
+        await app(scope, receive, send)
+
+    return wrapped
+
+
+def build_app():
+    return _require_bearer(mcp.streamable_http_app(stateless_http=True, json_response=True, host="0.0.0.0"))
+
+
 # ponytail: 단일 프로세스(uvicorn workers=1) 전제 — job_store 가 메모리에 있다
-app = mcp.streamable_http_app(stateless_http=True, json_response=True, host="0.0.0.0")
+app = build_app()
